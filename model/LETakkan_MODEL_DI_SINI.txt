@@ -1,0 +1,2 @@
+Letakkan model CNN hasil training di folder ini dengan nama fish_freshness_model.keras.
+Model harus cocok dengan preprocessing 224x224 RGB, piksel 0-1.

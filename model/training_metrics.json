@@ -1,0 +1,30 @@
+{
+  "dataset": "Freshness of the Fish Eyes (FFE)",
+  "dataset_doi": "10.17632/xzyx7pbr3w.1",
+  "test_metrics": {
+    "accuracy": 0.6054628491401672,
+    "loss": 0.851588249206543
+  },
+  "class_names": [
+    "Sangat Segar",
+    "Segar",
+    "Tidak Segar"
+  ],
+  "test_confusion_matrix": [
+    [
+      199,
+      42,
+      24
+    ],
+    [
+      57,
+      99,
+      42
+    ],
+    [
+      35,
+      60,
+      101
+    ]
+  ]
+}
