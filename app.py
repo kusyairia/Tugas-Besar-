@@ -66,13 +66,16 @@ def load_model():
         return None, f"Model gagal dibuka: {exc}"
 
 def load_labels():
-    if LABELS_PATH.exists():
-        try:
-            data = json.loads(LABELS_PATH.read_text(encoding="utf-8"))
-            return data.get("classes", ["Segar", "Tidak Segar"])
-        except Exception:
-            pass
-    return ["Segar", "Tidak Segar"]
+    if not LABELS_PATH.exists():
+        return None, "File label belum ditemukan."
+    try:
+        data = json.loads(LABELS_PATH.read_text(encoding="utf-8"))
+        classes = data.get("classes")
+        if not isinstance(classes, list) or not classes:
+            return None, "Format labels.json tidak valid."
+        return [str(label) for label in classes], None
+    except Exception as exc:
+        return None, f"File label gagal dibuka: {exc}"
 
 def prepare_image(image, target_size=(224, 224)):
     image = image.convert("RGB").resize(target_size)
@@ -120,12 +123,19 @@ if page == "Deteksi Ikan":
     with left:
         st.markdown('<div class="panel"><h3>📤 Unggah Foto Mata Ikan</h3><div class="muted">Gunakan close-up mata ikan yang jelas, format JPG, JPEG, atau PNG.</div></div>', unsafe_allow_html=True)
         uploaded = st.file_uploader("Pilih foto mata ikan", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+        image = None
         if uploaded:
-            image = Image.open(uploaded)
-            st.image(image, caption="Foto mata ikan yang diunggah", use_container_width=True)
+            try:
+                image = Image.open(uploaded)
+                image.verify()
+                uploaded.seek(0)
+                image = Image.open(uploaded)
+                st.image(image, caption="Foto mata ikan yang diunggah", use_container_width=True)
+            except (Image.UnidentifiedImageError, OSError, ValueError):
+                st.error("Gambar tidak dapat dibaca. Pilih file JPG, JPEG, atau PNG yang tidak rusak.")
         else:
             st.markdown('<div class="panel" style="text-align:center;padding:48px 18px"><div style="font-size:48px">🐟</div><h3>Belum ada gambar</h3><div class="muted">Foto close-up mata ikan yang dipilih akan tampil di sini.</div></div>', unsafe_allow_html=True)
-        run = st.button("🔍 ANALISIS GAMBAR IKAN", disabled=uploaded is None)
+        run = st.button("🔍 ANALISIS GAMBAR IKAN", disabled=uploaded is None or image is None)
     with right:
         st.markdown('<div class="panel"><h3>📊 Hasil Prediksi</h3><div class="muted">Hasil akan ditampilkan setelah gambar dianalisis.</div></div>', unsafe_allow_html=True)
         if run and uploaded:
@@ -134,21 +144,25 @@ if page == "Deteksi Ikan":
                 st.error(error)
                 st.info("Pasang model terlatih bernama `fish_freshness_model.keras` ke folder `model/`. Aplikasi tidak menampilkan prediksi contoh agar hasil tidak menyesatkan.")
             else:
-                labels = load_labels()
-                try:
-                    label, confidence, scores = prediction_to_result(model, image, labels)
-                    normalized = label.lower().replace("_", " ")
-                    is_fresh = "segar" in normalized and "tidak" not in normalized and "non" not in normalized
-                    css = "result-good" if is_fresh else ("result-bad" if "segar" in normalized else "result-neutral")
-                    st.markdown(f'<div class="{css}"><b>Hasil klasifikasi</b><h2 style="margin:7px 0">{label}</h2><span>Tingkat keyakinan model</span><h1 style="margin:3px 0">{confidence*100:.2f}%</h1></div>', unsafe_allow_html=True)
-                    st.progress(confidence)
-                    st.markdown("#### Nilai prediksi")
-                    for i, score in enumerate(scores):
-                        name = labels[i] if i < len(labels) else f"Kelas {i}"
-                        st.write(f"**{name}** — {score*100:.2f}%")
-                    st.caption("Persentase merupakan skor keluaran model, bukan jaminan keamanan pangan.")
-                except Exception as exc:
-                    st.error(f"Prediksi gagal dilakukan: {exc}")
+                labels, label_error = load_labels()
+                if label_error:
+                    st.error(label_error)
+                    st.info("Pasang file `labels.json` yang berisi daftar kelas pada folder `model/`.")
+                else:
+                    try:
+                        label, confidence, scores = prediction_to_result(model, image, labels)
+                        normalized = label.lower().replace("_", " ")
+                        is_fresh = "segar" in normalized and "tidak" not in normalized and "non" not in normalized
+                        css = "result-good" if is_fresh else ("result-bad" if "segar" in normalized else "result-neutral")
+                        st.markdown(f'<div class="{css}"><b>Hasil klasifikasi</b><h2 style="margin:7px 0">{label}</h2><span>Tingkat keyakinan model</span><h1 style="margin:3px 0">{confidence*100:.2f}%</h1></div>', unsafe_allow_html=True)
+                        st.progress(confidence)
+                        st.markdown("#### Nilai prediksi")
+                        for i, score in enumerate(scores):
+                            name = labels[i] if i < len(labels) else f"Kelas {i}"
+                            st.write(f"**{name}** — {score*100:.2f}%")
+                        st.caption("Persentase merupakan skor keluaran model, bukan jaminan keamanan pangan.")
+                    except Exception as exc:
+                        st.error(f"Prediksi gagal dilakukan: {exc}")
         else:
             st.markdown('<div class="panel" style="min-height:230px"><div style="font-size:34px">🧪</div><h3>Menunggu analisis</h3><p class="muted">Unggah gambar, lalu tekan tombol Analisis Gambar Ikan. Hasil asli hanya muncul jika model terlatih sudah dipasang.</p></div>', unsafe_allow_html=True)
         st.markdown('<div class="metric"><div class="metric-label">Sistem</div><div class="metric-value" style="font-size:22px">CNN Image Classifier</div><div class="muted">Input gambar · preprocessing · prediksi</div></div>', unsafe_allow_html=True)
